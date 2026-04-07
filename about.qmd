@@ -1,0 +1,1435 @@
+---
+title: "About the Data"
+format: html
+editor: visual
+---
+
+# Load necessary libraries
+
+```{r, eval=FALSE}
+library(tidyverse)
+library(haven)
+library(survey)
+```
+
+# Data cleaning
+
+## 2011
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2011 <- read_sas(file.path(path, "adult2011.sas7bdat"))
+
+# Create variables
+crn2011 <- crn2011 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT3 %in% c(1, 2, 3, 15) ~ 1,
+      RAT_CAT3 %in% c(4, 5, 6, 7, 16) ~ 2,
+      RAT_CAT3 %in% c(8, 9, 10, 11, 17) ~ 3,
+      RAT_CAT3 %in% c(12, 13, 14, 18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = NA_real_,
+    copd   = ifelse(CBRCHYR == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+    # Summing comorbidities
+    Comorb = rowSums(across(c(obese, HTN, dm, heart, liver, kidney, cancer)), na.rm = TRUE),
+    Comorb_n = case_when(
+      Comorb == 0 ~ 1,
+      Comorb == 1 ~ 2,
+      TRUE ~ 3
+    ),
+    
+    # Asthma and severity
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    
+    # Outcomes: CRN (Cost-Related Nonadherence)
+    crn_skip  = case_when(ARXPR_1 == 1 ~ 1, ARXPR_1 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(ARXPR_2 == 1 ~ 1, ARXPR_2 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(ARXPR_3 == 1 ~ 1, ARXPR_3 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    ask       = case_when(ARXPR_4 == 1 ~ 1, ARXPR_4 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    country   = case_when(ARXPR_5 == 1 ~ 1, ARXPR_5 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    alter     = case_when(ARXPR_6 == 1 ~ 1, ARXPR_6 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Marital status
+    marry = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0)
+  ) %>%
+  select(SRVY_YR, PSTRAT, PPSU, WTFA_crn, WTFA_SA, 
+         age_g, sex_g, race, reg, edu, insu, income, obese, HTN, dm, heart, cho, copd, liver, kidney, cancer, Comorb, Comorb_n, 
+         asthma, ER, attack, crn_skip, crn_took, crn_delay, ask, country, alter, marry)
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2011, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2012
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2012 <- read_sas(file.path(path, "adult2012.sas7bdat"))
+
+# Create variables
+crn2012 <- crn2012 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT3 %in% c(1, 2, 3, 15) ~ 1,
+      RAT_CAT3 %in% c(4, 5, 6, 7, 16) ~ 2,
+      RAT_CAT3 %in% c(8, 9, 10, 11, 17) ~ 3,
+      RAT_CAT3 %in% c(12, 13, 14, 18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+    # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and severity
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    
+    # Outcomes: CRN (Cost-Related Nonadherence)
+    crn_skip  = case_when(ARXPR_1 == 1 ~ 1, ARXPR_1 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(ARXPR_2 == 1 ~ 1, ARXPR_2 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(ARXPR_3 == 1 ~ 1, ARXPR_3 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    ask       = case_when(ARXPR_4 == 1 ~ 1, ARXPR_4 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    country   = case_when(ARXPR_5 == 1 ~ 1, ARXPR_5 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    alter     = case_when(ARXPR_6 == 1 ~ 1, ARXPR_6 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Marital status
+    marry = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0)
+  ) %>%
+  select(SRVY_YR, PSTRAT, PPSU, WTFA_crn, WTFA_SA, 
+         age_g, sex_g, race, reg, edu, insu, income, employ, smoke, health, 
+         obese, HTN, dm, heart, cho, copd, liver, kidney, cancer, Comorb, Comorb_n, 
+         asthma, ER, attack, crn_skip, crn_took, crn_delay, ask, country, alter, marry)
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2012, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2013
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2013 <- read_sas(file.path(path, "adult2013.sas7bdat"))
+
+# Create variables
+crn2013 <- crn2013 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT3 %in% c(1, 2, 3, 15) ~ 1,
+      RAT_CAT3 %in% c(4, 5, 6, 7, 16) ~ 2,
+      RAT_CAT3 %in% c(8, 9, 10, 11, 17) ~ 3,
+      RAT_CAT3 %in% c(12, 13, 14, 18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and severity
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    
+    # Outcomes: CRN (Cost-Related Nonadherence)
+    crn_skip  = case_when(ARXPR_1 == 1 ~ 1, ARXPR_1 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(ARXPR_2 == 1 ~ 1, ARXPR_2 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(ARXPR_3 == 1 ~ 1, ARXPR_3 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    ask       = case_when(ARXPR_4 == 1 ~ 1, ARXPR_4 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    country   = case_when(ARXPR_5 == 1 ~ 1, ARXPR_5 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    alter     = case_when(ARXPR_6 == 1 ~ 1, ARXPR_6 %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Marital status
+    marry = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0)
+  ) %>%
+  select(SRVY_YR, PSTRAT, PPSU, WTFA_crn, WTFA_SA, 
+         age_g, sex_g, race, reg, edu, insu, income, employ, smoke, health, 
+         obese, HTN, dm, heart, cho, copd, liver, kidney, cancer, Comorb, Comorb_n, 
+         asthma, ER, attack, crn_skip, crn_took, crn_delay, ask, country, alter, marry)
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2013, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2014
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2014 <- read_sas(file.path(path, "adult2014.sas7bdat"))
+
+# Create variables
+crn2014 <- crn2014 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT5 %in% c(1,2,3,15) ~ 1,
+      RAT_CAT5 %in% c(4,5,6,7,16) ~ 2,
+      RAT_CAT5 %in% c(8,9,10,11,17) ~ 3,
+      RAT_CAT5 %in% c(12,13,14,18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+  
+  # Marital status
+  marry  = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0),
+    
+    # Asthma and severity
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    
+  # Outcomes
+    across(starts_with("ARX12_"), 
+           ~case_when(.x == 1 ~ 1, .x %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+           .names = "crn_{.col}")
+  ) %>%
+  rename(
+    crn_skip = crn_ARX12_1, crn_took = crn_ARX12_2, crn_delay = crn_ARX12_3,
+    ask = crn_ARX12_4, country = crn_ARX12_5, alter = crn_ARX12_6
+  ) %>%
+  select(SRVY_YR, PSTRAT, PPSU, WTFA_crn, WTFA_SA, 
+         age_g, sex_g, race, reg, edu, insu, income, employ, smoke, health, 
+         obese, HTN, dm, heart, cho, copd, liver, kidney, cancer, Comorb, Comorb_n, 
+         asthma, ER, attack, crn_skip, crn_took, crn_delay, ask, country, alter, marry)
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2014, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2015
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2015 <- read_sas(file.path(path, "adult2015.sas7bdat"))
+
+# Create variables
+crn2015 <- crn2015 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT5 %in% c(1,2,3,15) ~ 1,
+      RAT_CAT5 %in% c(4,5,6,7,16) ~ 2,
+      RAT_CAT5 %in% c(8,9,10,11,17) ~ 3,
+      RAT_CAT5 %in% c(12,13,14,18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and Marital Status
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    marry  = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0),
+
+    # Outcomes
+    across(starts_with("ARX12_"), 
+           ~case_when(.x == 1 ~ 1, .x %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+           .names = "crn_{.col}")
+  ) %>%
+  rename(
+    crn_skip = crn_ARX12_1, crn_took = crn_ARX12_2, crn_delay = crn_ARX12_3,
+    ask = crn_ARX12_4, country = crn_ARX12_5, alter = crn_ARX12_6
+  )
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2015, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2016
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2016 <- read_sas(file.path(path, "adult2016.sas7bdat"))
+
+# Create variables
+crn2016 <- crn2016 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT5 %in% c(1,2,3,15) ~ 1,
+      RAT_CAT5 %in% c(4,5,6,7,16) ~ 2,
+      RAT_CAT5 %in% c(8,9,10,11,17) ~ 3,
+      RAT_CAT5 %in% c(12,13,14,18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV1 == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and Marital Status
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    marry  = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0),
+
+    # Outcomes
+    across(starts_with("ARX12_"), 
+           ~case_when(.x == 1 ~ 1, .x %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+           .names = "crn_{.col}")
+  ) %>%
+  rename(
+    crn_skip = crn_ARX12_1, crn_took = crn_ARX12_2, crn_delay = crn_ARX12_3,
+    ask = crn_ARX12_4, country = crn_ARX12_5, alter = crn_ARX12_6
+  )
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2016, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2017
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2017 <- read_sas(file.path(path, "adult2017.sas7bdat"))
+
+# Create variables
+crn2017 <- crn2017 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT5 %in% c(1,2,3,15) ~ 1,
+      RAT_CAT5 %in% c(4,5,6,7,16) ~ 2,
+      RAT_CAT5 %in% c(8,9,10,11,17) ~ 3,
+      RAT_CAT5 %in% c(12,13,14,18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV1 == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and Marital Status
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    marry  = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0),
+
+    # Outcomes
+    across(starts_with("ARX12_"), 
+           ~case_when(.x == 1 ~ 1, .x %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+           .names = "crn_{.col}")
+  ) %>%
+  rename(
+    crn_skip = crn_ARX12_1, crn_took = crn_ARX12_2, crn_delay = crn_ARX12_3,
+    ask = crn_ARX12_4, country = crn_ARX12_5, alter = crn_ARX12_6
+  )
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2017, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2018
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2018 <- read_sas(file.path(path, "adult2018.sas7bdat"))
+
+# Create variables
+crn2018 <- crn2018 %>%
+  # Rename variables
+  rename(
+    PSTRAT = STRAT_P,
+    PPSU = PSU_P
+  ) %>%
+  mutate(
+    # Weight calculation
+    WTFA_crn = WTFA_SA / 12,
+    
+    # Age groups
+    age_g = case_when(
+      AGE_P >= 18 & AGE_P <= 40 ~ 1,
+      AGE_P >= 41 & AGE_P <= 60 ~ 2,
+      AGE_P >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    
+    # Gender
+    sex_g = case_when(
+      SEX == 1 ~ 1,
+      SEX == 2 ~ 2,
+      TRUE ~ NA_real_
+    ),
+    
+    # Race (HISCODI3)
+    race = case_when(
+      HISCODI3 == 1 ~ 2, # Hispanic
+      HISCODI3 == 2 ~ 1, # Non-Hispanic white
+      HISCODI3 == 3 ~ 3, # Non-Hispanic black
+      HISCODI3 %in% c(4, 5) ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    # Region
+    reg = region,
+    
+    # Education
+    edu = ifelse(FM_EDUC1 %in% c(97, 98, 99, 1, 2, 3), 1, 2),
+    
+    # Insurance
+    insu = ifelse(NOTCOV == 2, 1, 0),
+    
+    # Income
+    income = case_when(
+      RAT_CAT5 %in% c(1,2,3,15) ~ 1,
+      RAT_CAT5 %in% c(4,5,6,7,16) ~ 2,
+      RAT_CAT5 %in% c(8,9,10,11,17) ~ 3,
+      RAT_CAT5 %in% c(12,13,14,18) ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # Work status
+    employ = ifelse(WRKLYR4 %in% c(0, 1), 1, 0),
+    
+    # Smoke
+    smoke = case_when(
+      SMKSTAT2 %in% c(1, 2) ~ 1,
+      SMKSTAT2 == 3 ~ 2,
+      TRUE ~ 0
+    ),
+    
+    # Perceived health
+    health = ifelse(PHSTAT %in% c(1, 2, 3, 4), 1, 0),
+    
+    # Comorbidities
+    obese  = ifelse(BMI >= 30, 1, 0),
+    HTN    = ifelse(HYPEV == 1, 1, 0),
+    dm     = ifelse(DIBEV1 == 1, 1, 0),
+    heart  = ifelse(CHDEV == 1, 1, 0),
+    cho    = ifelse(CHLEV == 1, 1, 0), 
+    copd   = ifelse(COPDEV == 1, 1, 0),
+    liver  = ifelse(LIVYR == 1, 1, 0),
+    kidney = ifelse(KIDWKYR == 1, 1, 0),
+    cancer = ifelse(CANEV == 1, 1, 0),
+    
+  # Summing comorbidities
+  Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, liver, kidney,  cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma and Marital Status
+    asthma = ifelse(AASSTILL == 1, 1, 0),
+    ER     = ifelse(AASERYR1 == 1, 1, 0),
+    attack = ifelse(AASMYR == 1, 1, 0),
+    marry  = ifelse(R_MARITL %in% c(1, 2, 3, 8), 1, 0),
+
+    # Outcomes
+    across(starts_with("ARX12_"), 
+           ~case_when(.x == 1 ~ 1, .x %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+           .names = "crn_{.col}")
+  ) %>%
+  rename(
+    crn_skip = crn_ARX12_1, crn_took = crn_ARX12_2, crn_delay = crn_ARX12_3,
+    ask = crn_ARX12_4, country = crn_ARX12_5, alter = crn_ARX12_6
+  )
+
+# Define the survey design
+nhis_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_SA, 
+  data    = crn2018, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2019
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2019 <- read_sas(file.path(path, "adult2019.sas7bdat"))
+
+# Create variables
+crn2019 <- crn2019 %>%
+  mutate(
+    # Weight
+    WTFA_crn = WTFA_A / 12,
+    
+    age_g = case_when(
+      AGEP_A >= 18 & AGEP_A <= 40 ~ 1,
+      AGEP_A >= 41 & AGEP_A <= 60 ~ 2,
+      AGEP_A >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    sex_g = case_when(SEX_A == 1 ~ 1, SEX_A == 2 ~ 2, TRUE ~ NA_real_),
+    
+    # Race (HISPALLP_A)
+    race = case_when(
+      HISPALLP_A == 1 ~ 2, # Hispanic
+      HISPALLP_A == 2 ~ 1, # NH White
+      HISPALLP_A == 3 ~ 3, # NH Black
+      HISPALLP_A %in% 4:7 ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    reg = region,
+    
+    # Education (MAXEDUC_A)
+    edu = ifelse(MAXEDUC_A %in% c(0, 1, 2, 3, 97, 98, 99), 1, 2),
+    
+    insu = ifelse(NOTCOV_A == 2, 1, 0),
+    
+    # Income (RATCAT_A - simplified categories in 2019)
+    income = case_when(
+      RATCAT_A %in% 1:3 ~ 1,
+      RATCAT_A %in% 4:7 ~ 2,
+      RATCAT_A %in% 8:11 ~ 3,
+      RATCAT_A %in% 12:14 ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    employ = ifelse(EMPWRKLSWK_A == 1, 1, 0),
+    smoke = case_when(SMKCIGST_A %in% c(1, 2) ~ 1, SMKCIGST_A == 3 ~ 2, TRUE ~ 0),
+    health = ifelse(PHSTAT_A %in% 1:4, 1, 0),
+
+    # COMORBIDITIES
+    obese  = ifelse(BMICAT_A %in% c(4, 9), 1, 0),
+    HTN    = ifelse(HYPEV_A == 1, 1, 0),
+    dm     = ifelse(DIBEV_A == 1, 1, 0),
+    heart  = ifelse(CHDEV_A == 1, 1, 0),
+    cho    = ifelse(CHLEV_A == 1, 1, 0),
+    copd   = ifelse(COPDEV_A == 1, 1, 0),
+    cancer = ifelse(CANEV_A == 1, 1, 0),
+    
+    # Missing in 2019
+    liver  = NA_real_,
+    kidney = NA_real_,
+    
+    Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma
+    asthma = ifelse(ASTILL_A == 1, 1, 0),
+    ER     = ifelse(ASER12M_A == 1, 1, 0),
+    attack = ifelse(ASAT12M_A == 1, 1, 0),
+
+    # OUTCOMES
+    crn_skip  = case_when(RXSK12M_A == 1 ~ 1, RXSK12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(RXLS12M_A == 1 ~ 1, RXLS12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(RXDL12M_A == 1 ~ 1, RXDL12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Missing outcomes in 2019
+    ask     = NA_real_,
+    country = NA_real_,
+    alter   = NA_real_,
+    marry   = ifelse(MARITAL_A %in% c(1, 2), 1, 0)
+  )
+
+# Define the survey design
+nhis_design_2019 <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_A,
+  data    = crn2019, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2020
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2020 <- read_sas(file.path(path, "adult2020.sas7bdat"))
+
+# Create variables
+crn2020 <- crn2020 %>%
+  mutate(
+    # Weight
+    WTFA_crn = WTFA_A / 12,
+    
+    age_g = case_when(
+      AGEP_A >= 18 & AGEP_A <= 40 ~ 1,
+      AGEP_A >= 41 & AGEP_A <= 60 ~ 2,
+      AGEP_A >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    sex_g = case_when(SEX_A == 1 ~ 1, SEX_A == 2 ~ 2, TRUE ~ NA_real_),
+    
+    # Race (HISPALLP_A)
+    race = case_when(
+      HISPALLP_A == 1 ~ 2, # Hispanic
+      HISPALLP_A == 2 ~ 1, # NH White
+      HISPALLP_A == 3 ~ 3, # NH Black
+      HISPALLP_A %in% 4:7 ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    reg = region,
+    
+    # Education (MAXEDUC_A)
+    edu = ifelse(MAXEDUC_A %in% c(0, 1, 2, 3, 97, 98, 99), 1, 2),
+    
+    insu = ifelse(NOTCOV_A == 2, 1, 0),
+    
+    # Income (RATCAT_A - simplified categories in 2019)
+    income = case_when(
+      RATCAT_A %in% 1:3 ~ 1,
+      RATCAT_A %in% 4:7 ~ 2,
+      RATCAT_A %in% 8:11 ~ 3,
+      RATCAT_A %in% 12:14 ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    employ = ifelse(EMPWRKLSWK_A == 1, 1, 0),
+    smoke = case_when(SMKCIGST_A %in% c(1, 2) ~ 1, SMKCIGST_A == 3 ~ 2, TRUE ~ 0),
+    health = ifelse(PHSTAT_A %in% 1:4, 1, 0),
+
+    # COMORBIDITIES
+    obese  = ifelse(BMICAT_A %in% c(4, 9), 1, 0),
+    HTN    = ifelse(HYPEV_A == 1, 1, 0),
+    dm     = ifelse(DIBEV_A == 1, 1, 0),
+    heart  = ifelse(CHDEV_A == 1, 1, 0),
+    cho    = ifelse(CHLEV_A == 1, 1, 0),
+    copd   = ifelse(COPDEV_A == 1, 1, 0),
+    cancer = ifelse(CANEV_A == 1, 1, 0),
+    
+    # Missing in 2019
+    liver  = NA_real_,
+    kidney = NA_real_,
+    
+    Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma
+    asthma = ifelse(ASTILL_A == 1, 1, 0),
+    ER     = ifelse(ASER12M_A == 1, 1, 0),
+    attack = ifelse(ASAT12M_A == 1, 1, 0),
+
+    # OUTCOMES
+    crn_skip  = case_when(RXSK12M_A == 1 ~ 1, RXSK12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(RXLS12M_A == 1 ~ 1, RXLS12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(RXDL12M_A == 1 ~ 1, RXDL12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Missing outcomes in 2019
+    ask     = NA_real_,
+    country = NA_real_,
+    alter   = NA_real_,
+    marry   = ifelse(MARITAL_A %in% c(1, 2), 1, 0)
+  )
+
+# Define the survey design
+nhis_design_2020 <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_A,
+  data    = crn2020, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2021
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2021 <- read_sas(file.path(path, "adult2021.sas7bdat"))
+
+# Create variables
+crn2021 <- crn2021 %>%
+  mutate(
+    # Weight
+    WTFA_crn = WTFA_A / 12,
+    
+    age_g = case_when(
+      AGEP_A >= 18 & AGEP_A <= 40 ~ 1,
+      AGEP_A >= 41 & AGEP_A <= 60 ~ 2,
+      AGEP_A >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    sex_g = case_when(SEX_A == 1 ~ 1, SEX_A == 2 ~ 2, TRUE ~ NA_real_),
+    
+    # Race (HISPALLP_A)
+    race = case_when(
+      HISPALLP_A == 1 ~ 2, # Hispanic
+      HISPALLP_A == 2 ~ 1, # NH White
+      HISPALLP_A == 3 ~ 3, # NH Black
+      HISPALLP_A %in% 4:7 ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    reg = region,
+    
+    # Education (change variable name in 2021)
+    edu = ifelse(EDUCP_A %in% c(0, 1, 2, 3, 97, 98, 99), 1, 2),
+    
+    insu = ifelse(NOTCOV_A == 2, 1, 0),
+    
+    # Income (RATCAT_A)
+    income = case_when(
+      RATCAT_A %in% 1:3 ~ 1,
+      RATCAT_A %in% 4:7 ~ 2,
+      RATCAT_A %in% 8:11 ~ 3,
+      RATCAT_A %in% 12:14 ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # change variable name in 2021
+    employ = ifelse(EMPWRKLSW1_A == 1, 1, 0),
+    smoke = case_when(SMKCIGST_A %in% c(1, 2) ~ 1, SMKCIGST_A == 3 ~ 2, TRUE ~ 0),
+    health = ifelse(PHSTAT_A %in% 1:4, 1, 0),
+
+    # COMORBIDITIES
+    obese  = ifelse(BMICAT_A %in% c(4, 9), 1, 0),
+    HTN    = ifelse(HYPEV_A == 1, 1, 0),
+    dm     = ifelse(DIBEV_A == 1, 1, 0),
+    heart  = ifelse(CHDEV_A == 1, 1, 0),
+    cho    = ifelse(CHLEV_A == 1, 1, 0),
+    copd   = ifelse(COPDEV_A == 1, 1, 0),
+    cancer = ifelse(CANEV_A == 1, 1, 0),
+    
+    # Missing in 2019
+    liver  = NA_real_,
+    kidney = NA_real_,
+    
+    Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma
+    asthma = ifelse(ASTILL_A == 1, 1, 0),
+    ER     = ifelse(ASER12M_A == 1, 1, 0),
+    attack = ifelse(ASAT12M_A == 1, 1, 0),
+
+    # OUTCOMES
+    crn_skip  = case_when(RXSK12M_A == 1 ~ 1, RXSK12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(RXLS12M_A == 1 ~ 1, RXLS12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(RXDL12M_A == 1 ~ 1, RXDL12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Missing outcomes in 2019
+    ask     = NA_real_,
+    country = NA_real_,
+    alter   = NA_real_,
+    marry   = ifelse(MARITAL_A %in% c(1, 2), 1, 0)
+  )
+
+# Define the survey design
+nhis_design_2021 <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_A,
+  data    = crn2021, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+## 2022
+
+```{r, eval=FALSE}
+# Define the path
+path <- "C:/NHIS project/crn"
+
+# Read the SAS dataset
+crn2022 <- read_sas(file.path(path, "adult2022.sas7bdat"))
+
+# Create variables
+crn2022 <- crn2022 %>%
+  mutate(
+    # Weight
+    WTFA_crn = WTFA_A / 12,
+    
+    age_g = case_when(
+      AGEP_A >= 18 & AGEP_A <= 40 ~ 1,
+      AGEP_A >= 41 & AGEP_A <= 60 ~ 2,
+      AGEP_A >= 61 ~ 3,
+      TRUE ~ NA_real_
+    ),
+    sex_g = case_when(SEX_A == 1 ~ 1, SEX_A == 2 ~ 2, TRUE ~ NA_real_),
+    
+    # Race (HISPALLP_A)
+    race = case_when(
+      HISPALLP_A == 1 ~ 2, # Hispanic
+      HISPALLP_A == 2 ~ 1, # NH White
+      HISPALLP_A == 3 ~ 3, # NH Black
+      HISPALLP_A %in% 4:7 ~ 4, # Others
+      TRUE ~ NA_real_
+    ),
+    
+    reg = region,
+    
+    # Education (change variable name in 2021)
+    edu = ifelse(EDUCP_A %in% c(0, 1, 2, 3, 97, 98, 99), 1, 2),
+    
+    insu = ifelse(NOTCOV_A == 2, 1, 0),
+    
+    # Income (RATCAT_A)
+    income = case_when(
+      RATCAT_A %in% 1:3 ~ 1,
+      RATCAT_A %in% 4:7 ~ 2,
+      RATCAT_A %in% 8:11 ~ 3,
+      RATCAT_A %in% 12:14 ~ 4,
+      TRUE ~ NA_real_
+    ),
+    
+    # change variable name in 2021
+    employ = ifelse(EMPWRKLSW1_A == 1, 1, 0),
+    smoke = case_when(SMKCIGST_A %in% c(1, 2) ~ 1, SMKCIGST_A == 3 ~ 2, TRUE ~ 0),
+    health = ifelse(PHSTAT_A %in% 1:4, 1, 0),
+
+    # COMORBIDITIES
+    obese  = ifelse(BMICAT_A %in% c(4, 9), 1, 0),
+    HTN    = ifelse(HYPEV_A == 1, 1, 0),
+    dm     = ifelse(DIBEV_A == 1, 1, 0),
+    heart  = ifelse(CHDEV_A == 1, 1, 0),
+    cho    = ifelse(CHLEV_A == 1, 1, 0),
+    copd   = ifelse(COPDEV_A == 1, 1, 0),
+    cancer = ifelse(CANEV_A == 1, 1, 0),
+    
+    # Missing in 2019
+    liver  = NA_real_,
+    kidney = NA_real_,
+    
+    Comorb = rowSums(across(c(obese, HTN, dm, heart, cho, copd, cancer)), na.rm = TRUE),
+    Comorb_n = case_when(Comorb == 0 ~ 1, Comorb == 1 ~ 2, TRUE ~ 3),
+    
+    # Asthma
+    asthma = ifelse(ASTILL_A == 1, 1, 0),
+    ER     = ifelse(ASER12M_A == 1, 1, 0),
+    attack = ifelse(ASAT12M_A == 1, 1, 0),
+
+    # OUTCOMES
+    crn_skip  = case_when(RXSK12M_A == 1 ~ 1, RXSK12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_took  = case_when(RXLS12M_A == 1 ~ 1, RXLS12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    crn_delay = case_when(RXDL12M_A == 1 ~ 1, RXDL12M_A %in% c(2,7,8,9) ~ 0, TRUE ~ NA_real_),
+    
+    # Missing outcomes in 2019
+    ask     = NA_real_,
+    country = NA_real_,
+    alter   = NA_real_,
+    marry   = ifelse(MARITAL_A %in% c(1, 2), 1, 0)
+  )
+
+# Define the survey design
+nhis_design_2022 <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_A,
+  data    = crn2022, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+svytable(~crn_skip + asthma, design = nhis_design)
+svymean(~factor(Comorb_n), design = nhis_design, na.rm = TRUE)
+```
+
+# Combine 2011-2022 datasets
+
+```{r, eval=FALSE}
+# Combine all cleaned datasets into one data
+crn_all <- bind_rows(
+  crn2011, crn2012, crn2013, crn2014, crn2015, crn2016, crn2017, crn2018, crn2019, crn2020, crn2021, crn2022
+) %>%
+  select(-any_of(c("WTFA_A", "WTFA_SA"))) %>%
+  rename(year = SRVY_YR)
+
+# check
+nrow(crn_all)
+
+# data cleaning
+crn_all <- crn_all %>%
+  mutate(
+    # Create inclusion flag: 0 if all three components are missing
+    include = ifelse(is.na(crn_skip) & is.na(crn_took) & is.na(crn_delay), 0, 1),
+    
+    # Create composite CRN outcome: 1 if ANY are 1, else 0
+    # Using coalesce to treat NAs as 0
+    crn = ifelse(
+      replace_na(crn_skip, 0) == 1 | 
+      replace_na(crn_took, 0) == 1 | 
+      replace_na(crn_delay, 0) == 1, 
+      1, 0
+    )
+  )
+
+# Define the pooled survey design
+crn_design <- svydesign(
+  id      = ~PPSU, 
+  strata  = ~PSTRAT, 
+  weights = ~WTFA_crn, 
+  data    = crn_all, 
+  nest    = TRUE
+)
+
+# Check with descriptive stats
+# 1. Asthma population prevalence
+svymean(~factor(asthma), design = nhis_design_all, na.rm = TRUE)
+
+# 2. Cross-tabulation of Include * Asthma
+survey_table <- svytable(~include + asthma, design = nhis_design_all)
+summary(survey_table, statistic = "Chisq")
+svychisq(~include + asthma, design = nhis_design_all)
+
+```
+

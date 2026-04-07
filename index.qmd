@@ -1,0 +1,494 @@
+---
+title: "Final project"
+author: "Chun-Tse Hung"
+format: html
+editor: visual
+---
+
+# Final Report
+
+# Introduction
+
+## Background
+
+Adherence to medications is important to maintain good asthma control. However, asthma medications can be expensive for patients, which may cause the nonaderence to medications due to cost. Therefore, this project aimed to evaluate the trend in cost-related nonadherence (CRN) to medications among adults with asthma.
+
+## Dataset
+
+In this project, I used data from the U.S. National Health Interview Survey (NHIS). NHIS is a nationally representative survey that includes information on a broad range of health-related topics, such as chronic diseases or health beliefs. The raw data of the NHIS can be accessed via the official website of U.S. CDC: https://www.cdc.gov/nchs/nhis/index.html
+
+## Research question
+
+What is the trend in CRN in adults with asthma from 2011 to 2022?
+
+# Methods
+
+## Data management
+
+NHIS data from each year were first downloaded. Then, I cleaned the data for each year to create variables needed in the analysis. After managing each year's data, I combined datasets from each year as an overall dataset for this project. Details regarding the data management process can be found in the page of "About the Data".
+
+## Definitions
+
+CRN was defined as an affirmative response to any of the following questions: (1) ‘Did you skip medication doses to save money over the past 12 months?’; (2) ‘Did you take less medication to save money over the past 12 months?’; and (3) ‘Did you delay refilling medications to save money over the past 12 months?’ in the NHIS.
+
+# Results
+
+## Table 1: characteristics of study population
+
+Table 1 shows the characteristics of study population.
+
+```{r}
+library(haven)
+library(table1)
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(plotly)
+library(maps)
+library(tools)
+
+# 1. Read the SAS file
+data <- read_sas("crn_all.sas7bdat")
+
+# 2. Filter the data to only keep patients where include = 1
+data <- subset(data, include == 1)
+
+# 3. Prepare data
+data$age_g <- factor(data$age_g, levels = c(1,2,3), labels = c("18–40 years", "41–60 years", ">60 years"))
+data$sex_g <- factor(data$sex_g, levels = c(1,2), labels = c("Male", "Female"))
+data$race <- factor(data$race, levels = c(1, 2,3,4), labels = c("Non-Hispanic white", "Hispanic", "Non-Hispanic black", "Others"))
+data$reg <- factor(data$reg, levels = c(1, 2,3,4), labels = c("Northeast", "Midwest", "South", "West"))
+data$edu <- factor(data$edu, levels = c(1,2), labels = c("Less than high school", "High school or higher"))
+data$insu <- factor(data$insu, levels = c(0,1), labels = c("Not covered", "Covered"))
+data$income <- factor(data$income, levels = c(1,2,3,4), labels = c("FPL <100%", "FPL 100%–<200%", "FPL 200%–<400%","FPL ≥400%"))
+data$Comorb_n <- factor(data$Comorb_n, levels = c(1,2,3), labels = c("0", "1","≥2"))
+data$crn <- factor(data$crn, levels = c(0,1), labels = c("Without CRN", "With CRN"))
+
+# 4. Assign labels to the correct factored variables
+label(data$age_g) <- "Age"
+label(data$sex_g) <- "Sex"
+label(data$reg) <- "Region"
+label(data$race) <- "Race"
+label(data$edu) <- "Educational level"
+label(data$insu) <- "Health insurance"
+label(data$income) <- "Family income level"
+label(data$Comorb_n) <- "No. of comorbidities"
+label(data$crn) <- "CRN to medications"
+
+# 5. Create the Table 1
+table1(~ age_g + sex_g + reg + race + edu + insu + income + Comorb_n | crn, data = data,
+caption = "Table 1: Characteristics of Study Population by CRN Status")
+```
+
+Interpretation: Of the 276,593 individuals included in the study population, 26,776 (9.7%) reported experiencing CRN. Sociodemographic, economic, and clinical characteristics varied substantially between those with and without CRN.
+
+Sociodemographic Characteristics CRN was disproportionately prevalent among middle-aged adults, females, and specific racial and ethnic minority groups. The highest proportion of individuals reporting CRN fell within the 41–60 age range (43.0%, n=11,513), whereas the older population (\>60 years) comprised a much smaller share of the CRN cohort (23.7%, n=6,347) compared to the non-CRN cohort (41.6%, n=103,862), likely reflecting the protective effect of Medicare eligibility. Females accounted for nearly two-thirds of the CRN group (66.3%, n=17,756).
+
+Racial and ethnic disparities were clearly evident in the data. Non-Hispanic Black and Hispanic populations were overrepresented among those experiencing CRN. Specifically, Non-Hispanic Black individuals comprised 17.3% (n=4,640) of the CRN cohort compared to 12.1% (n=30,120) of the non-CRN cohort. Similarly, Hispanic individuals made up 15.7% (n=4,196) of the CRN group versus 12.1% (n=30,189) of the non-CRN group. Conversely, Non-Hispanic White individuals constituted a smaller proportion of the CRN group (62.3%, n=16,690) relative to the non-CRN baseline (69.3%, n=173,209). Geographically, the highest concentration of CRN was observed in the South (42.4%, n=11,346).
+
+Socioeconomic Factors Socioeconomic vulnerability and lack of healthcare access were strongly associated with CRN. Notably, nearly one-quarter of the CRN cohort lacked health insurance (24.3%, n=6,495), a rate more than three times higher than that observed in the non-CRN group (7.3%, n=18,121). Income disparities were equally pronounced: 50.9% of those with CRN lived below 200% of the Federal Poverty Level (22.7% at FPL \<100% and 28.2% at FPL 100%–\<200%), compared to only 29.1% of the non-CRN group. Furthermore, a higher percentage of the CRN cohort had less than a high school education (14.8%, n=3,957) compared to their non-CRN counterparts (10.6%, n=26,517).
+
+Clinical Characteristics Clinically, individuals reporting CRN carried a heavier comorbidity burden. Over half of the CRN group (50.5%, n=13,522) had two or more comorbidities, compared to 44.0% (n=109,885) of the non-CRN group, indicating that those who require the most complex medication regimens are frequently those most burdened by treatment costs.
+
+## Table 2: comorbidities of study population
+
+Table 2 shows the comorbidities of study population.
+
+```{r}
+# 1. Read the SAS file
+data <- read_sas("crn_all.sas7bdat")
+
+# 2. Filter the data to only keep patients where include = 1
+data <- subset(data, include == 1)
+
+# 3. Replace missing values (NA) with 0 ("Without") for all conditions
+conditions <- c("obese", "HTN", "dm", "heart", "cho", "copd", "liver", "kidney", "cancer")
+
+for (var in conditions) {
+  data[[var]][is.na(data[[var]])] <- 0
+}
+
+
+data$crn[is.na(data$crn)] <- 0
+
+# 4. Prepare data (Convert to factors)
+data$obese <- factor(data$obese, levels = c(0,1), labels = c("Without", "With"))
+data$HTN <- factor(data$HTN, levels = c(0,1), labels = c("Without", "With"))
+data$dm <- factor(data$dm, levels = c(0,1), labels = c("Without", "With"))
+data$heart <- factor(data$heart, levels = c(0,1), labels = c("Without", "With"))
+data$cho <- factor(data$cho, levels = c(0,1), labels = c("Without", "With"))
+data$copd <- factor(data$copd, levels = c(0,1), labels = c("Without", "With"))
+data$liver <- factor(data$liver, levels = c(0,1), labels = c("Without", "With"))
+data$kidney <- factor(data$kidney, levels = c(0,1), labels = c("Without", "With"))
+data$cancer <- factor(data$cancer, levels = c(0,1), labels = c("Without", "With"))
+data$crn <- factor(data$crn, levels = c(0,1), labels = c("Without CRN", "With CRN"))
+
+# 5. Assign labels
+label(data$obese) <- "Obesity"
+label(data$HTN) <- "Hypertension"
+label(data$dm) <- "Diabetes"
+label(data$heart) <- "Heart diseases"
+label(data$cho) <- "Hypercholesterolaemia"
+label(data$copd) <- "Chronic obstructive pulmonary disease"
+label(data$liver) <- "Liver disease"
+label(data$kidney) <- "Kidney disease"
+label(data$cancer) <- "Cancer"
+
+# 6. Create the Table 2
+table1(~ obese + HTN + dm + heart + cho + copd + liver + kidney + cancer | crn, 
+       data = data,
+       caption = "Table 2: Comorbidities of Study Population by CRN Status")
+```
+
+Interpretation: Overall, individuals experiencing CRN demonstrated a higher clinical burden across the majority of the assessed chronic conditions compared to those without CRN. Interestingly, not all comorbidities were elevated in the CRN group. The prevalence of hypercholesterolaemia was essentially equivalent between the two groups (32.3% in the CRN group vs. 32.6% in the non-CRN group). Furthermore, a reverse trend was observed for cancer, which was less prevalent among individuals with CRN (11.8%, n=3,161) than among those without CRN (13.4%, n=33,393).
+
+## Figure 1: prevalence of CRN and its components
+
+Figure 1 shows the prevalence of CRN and its components.
+
+```{r}
+# 1. Read the data
+data <- read.csv("prevalence.csv", check.names = FALSE)
+
+# Clean up the column names to remove any trailing spaces
+names(data) <- trimws(names(data))
+
+# 2. Create the base bar chart and assign it to an object 'p'
+p <- ggplot(data, aes(
+    x = reorder(Outcomes, `%`), 
+    y = `%`,
+    text = paste0(
+      "Outcome: ", Outcomes,
+      "<br>n: ", n,
+      "<br>N: ", N,
+      "<br>Prevalence: ", sprintf("%.1f%%", `%`),
+      "<br>SE: ", SE
+    )
+  )) +
+  geom_bar(stat = "identity", fill = "blue", width = 0.6) +
+  
+  geom_errorbar(aes(ymin = `%` - SE, ymax = `%` + SE), width = 0.15, color = "black") +
+  
+  geom_text(aes(label = sprintf("%.1f%%", `%`)), vjust = 0.5, hjust = -1.5, size = 3.5) +
+  
+  coord_flip() + 
+  
+  labs(
+    title = "Prevalence of CRN and its components",
+    x = "Outcomes",
+    y = "Prevalence (%)"
+  ) +
+  
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold"),
+    axis.text.y = element_text(size = 10, color = "black"),
+    axis.text.x = element_text(size = 10, color = "black")
+  ) +
+  
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2)))
+
+# 3. Convert the ggplot object into an interactive plotly object
+fig1 <- ggplotly(p, tooltip = "text")
+
+# Display the interactive chart
+fig1
+```
+
+Interpretation: The prevalence of CRN among adults with asthma is 17.8%. Among the components of CRN, delayed refilling medications to save money is the most common type of CRN, with a prevalence of 15.1%.
+
+## Figure 2: trends in CRN+CRN components
+
+Figure 2 shows the trends in CRN and its components.
+
+```{r}
+# 1. Read the data
+data <- read.csv("trend.csv", check.names = FALSE)
+
+# 2. Reshape the data from Wide to Long format
+data_long <- data %>%
+  pivot_longer(
+    cols = -year,
+    names_to = c("Outcome_Code", ".value"),
+    names_pattern = "(.*)_(n|N|%|SE)"
+  ) %>%
+  mutate(
+    Outcome = case_when(
+      Outcome_Code == "crn"       ~ "Cost-related nonadherence to medications",
+      Outcome_Code == "crn_skip"  ~ "Skipped medication dose to save money",
+      Outcome_Code == "crn_took"  ~ "Took less medication to save money",
+      Outcome_Code == "crn_delay" ~ "Delayed refilling medications to save money",
+      TRUE ~ Outcome_Code
+    )
+  )
+
+# 3. Create the base ggplot with custom hover text
+p <- ggplot(data_long, aes(
+    x = year, 
+    y = `%`, 
+    color = Outcome, 
+    group = Outcome,
+    text = paste0(
+      "Year: ", year,
+      "<br>Outcome: ", Outcome,
+      "<br>n: ", n,
+      "<br>N: ", N,
+      "<br>Prevalence: ", round(`%`, 2), "%",
+      "<br>SE: ", SE
+    )
+  )) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  
+  labs(
+    title = "Trend of CRN and its components",
+    x = "Year",
+    y = "Prevalence (%)"
+  ) +
+  
+  scale_x_continuous(breaks = unique(data$year)) +
+  
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.title = element_blank(),
+    legend.position = "bottom"
+  )
+
+# 4. Make the plot interactive
+fig2 <- ggplotly(p, tooltip = "text") %>%
+  layout(legend = list(orientation = "h", y = -0.2))
+
+# Display the interactive plot
+fig2
+```
+
+Interpretation: There are declining trends in CRN and its components from 2011 to 2022.
+
+## Figure 3: trends in CRN by region
+
+Figure 3 shows the trends in CRN and its components by region.
+
+```{r}
+# 1. Read the data
+data <- read.csv("region.csv", check.names = FALSE)
+
+# 2. Prepare the data
+data <- data %>%
+  mutate(
+    Region_Name = case_when(
+      region == 1 ~ "Northeast",
+      region == 2 ~ "Midwest",
+      region == 3 ~ "South",
+      region == 4 ~ "West",
+      TRUE ~ as.character(region)
+    ),
+    Region_Name = factor(Region_Name, levels = c("Northeast", "Midwest", "South", "West"))
+  )
+
+# 3. Create the base ggplot
+p <- ggplot(data, aes(
+    x = year, 
+    y = `crn_%`, 
+    color = Region_Name, 
+    group = Region_Name,
+    # Define custom hover text
+    text = paste0(
+      "Year: ", year,
+      "<br>Region: ", Region_Name,
+      "<br>N: ", crn_N,
+      "<br>Prevalence: ", round(`crn_%`, 2), "%",
+      "<br>SE: ", crn_SE
+    )
+  )) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  
+  # Set titles and axis labels
+  labs(
+    title = "Trend of CRN by Region",
+    x = "Year",
+    y = "Prevalence (%)",
+    color = "Region"
+  ) +
+  
+  scale_x_continuous(breaks = unique(data$year)) +
+  
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  )
+
+# 4. Make the plot interactive
+fig3 <- ggplotly(p, tooltip = "text") %>%
+  layout(legend = list(orientation = "h", x = 0.5, y = -0.2, xanchor = "center"))
+
+# Display the interactive chart
+fig3
+```
+
+Interpretation: There are declining trends in CRN across all regions in the United States from 2011 to 2022. The prevalence of CRN in the Northeast is mostly the highest across regions over the past 12 years, except for 2012. After these 12 years, the South region still has the highest prevalence of CRN across regions.
+
+## Figure 4: Compare 2011 and 2022
+
+Figure 4: use U.S. map to make another visualization.
+
+```{r}
+# 1. Read the data
+data <- read.csv("region.csv", check.names = FALSE)
+
+# 2. Filter for only 2011 and 2022 and add Region Names
+data_filtered <- data %>%
+  filter(year %in% c(2011, 2022)) %>%
+  mutate(
+    Region_Name = case_when(
+      region == 1 ~ "Northeast",
+      region == 2 ~ "Midwest",
+      region == 3 ~ "South",
+      region == 4 ~ "West"
+    )
+  )
+
+# 3. Map States to Regions
+state_regions <- data.frame(
+  state_name = tolower(state.name),
+  Region_Name = as.character(state.region) 
+)
+state_regions$Region_Name[state_regions$Region_Name == "North Central"] <- "Midwest"
+
+state_regions <- rbind(state_regions, data.frame(state_name = "district of columbia", Region_Name = "South"))
+
+# Combine our geographic state mapping
+plot_data <- state_regions %>%
+  left_join(data_filtered, by = "Region_Name", relationship = "many-to-many")
+
+# 4. Get the US map polygon data from ggplot2/maps
+us_map <- map_data("state") %>%
+  rename(state_name = region) # map_data calls the state names "region", rename to avoid confusion
+
+# Merge the map coordinates with our merged CRN data
+map_df <- us_map %>%
+  left_join(plot_data, by = "state_name", relationship = "many-to-many")
+
+# 5. Create the ggplot map
+p <- ggplot(map_df, aes(
+    x = long, 
+    y = lat, 
+    group = group, 
+    fill = `crn_%`,
+
+    text = paste0(
+      "State: ", tools::toTitleCase(state_name),
+      "<br>Region: ", Region_Name,
+      "<br>Year: ", year,
+      "<br>N: ", crn_N,
+      "<br>Prevalence: ", round(`crn_%`, 2), "%",
+      "<br>SE: ", crn_SE
+    )
+  )) +
+
+  geom_polygon(color = "white", size = 0.2) +
+  
+  facet_wrap(~ year, ncol = 2) +
+
+  scale_fill_viridis_c(option = "plasma", name = "CRN (%)") +
+  
+  labs(
+    title = "Comparison of CRN Prevalence by Region (2011 vs 2022)"
+  ) +
+  
+
+  theme_void() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 16, margin = margin(b = 15)),
+    strip.text = element_text(size = 14, face = "bold"),
+    legend.position = "bottom"
+  )
+
+# 6. Convert to an interactive plotly map
+map <- ggplotly(p, tooltip = "text") %>%
+  layout(
+    legend = list(orientation = "h", x = 0.5, y = -0.1, xanchor = "center")
+  )
+
+# Display the interactive map
+map
+```
+
+Interpretation: These two maps show the comparison of CRN prevalence of 2011 and 2022. From the maps we can find that overall, the prevalence of CRN decrease in all U.S. regions. However, disparities still exit across regions.
+
+# Conclusion and Summary
+
+Over the past 12 years, there is a declining trend in CRN to medications among adults with asthma. Components of CRN also had similar patterns. The declining trend is less likely observed in the South, highlighting the need for policy interventions in these areas.
+
+# Supplement
+
+## R codes used for results
+
+Table 1
+
+```{r, eval=FALSE}
+# Subset design to included respondents with asthma
+design_analytic <- subset(crn_design, include == 1 & asthma == 1)
+
+# Define the list of baseline characteristic variables
+baseline_vars <- c("age_g", "sex_g", "race", "reg", "edu", "insu", "income", "employ", "smoke", "health", "obese", "htn", "dm", "heart", "cho", "copd", "liver", "kidney", "cancer", "Comorb_n", "ER", "attack")
+
+# Loop through each variable to generate Table 2 components
+for (var in baseline_vars) {
+  
+  cat("\n======================================================\n")
+  cat("Variable:", var, "* crn\n")
+  cat("======================================================\n")
+  
+  # 1. Create the formula dynamically (e.g., ~age_g + crn)
+  form <- as.formula(paste0("~", var, " + crn"))
+  
+  # 2. Get Frequencies 
+  tab <- svytable(form, design = design_analytic)
+  cat("\n--- Frequencies ---\n")
+  print(tab)
+  
+  # 3. Get Row Percentages
+  cat("\n--- Row Percentages ---\n")
+  print(prop.table(tab, margin = 1) * 100) # Multiply by 100 for readability
+  
+  # 4. Get Column Percentages
+  cat("\n--- Column Percentages ---\n")
+  print(prop.table(tab, margin = 2) * 100)
+  
+  # 5. Survey-weighted Chi-Square Test
+  cat("\n--- Chi-Square Test ---\n")
+  chi_test <- svychisq(form, design = design_analytic)
+  print(chi_test)
+  
+}
+
+```
+
+Figure 1
+
+```{r, eval=FALSE}
+ftable(svytable(~include + asthma + crn, design = crn_design))
+ftable(svytable(~include + asthma + crn_skip, design = crn_design))
+ftable(svytable(~include + asthma + crn_took, design = crn_design))
+ftable(svytable(~include + asthma + crn_delay, design = crn_design))
+```
+
+Figure 2
+
+```{r, eval=FALSE}
+ftable(svytable(~include + year + asthma + crn, design = crn_design))
+ftable(svytable(~include + year + asthma + crn_skip, design = crn_design))
+ftable(svytable(~include + year + asthma + crn_took, design = crn_design))
+ftable(svytable(~include + year + asthma + crn_delay, design = crn_design))
+```
+
+Figures 3 and 4
+
+```{r, eval=FALSE}
+ftable(svytable(~include + asthma + reg + year + crn, design = crn_design))
+ftable(svytable(~include + asthma + reg + year + crn_skip, design = crn_design))
+ftable(svytable(~include + asthma + reg + year + crn_took, design = crn_design))
+ftable(svytable(~include + asthma + reg + year + crn_delay, design = crn_design))
+```
